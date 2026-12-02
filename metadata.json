@@ -1,0 +1,6 @@
+{
+  "name": "CBT MPLB - Customer Service & Support",
+  "description": "Aplikasi ujian interaktif (CBT) HOTS Literasi & Numerasi Jurusan Manajemen Perkantoran dan Layanan Bisnis (MPLB) SMKS Shalatiyah Bitin dengan evaluasi esai AI dan Dashboard Admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

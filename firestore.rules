@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSessionId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'humaini.135@guru.smk.belajar.id' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMcEntry(mc, k) {
+      return !(k in mc) || (mc[k] is string && mc[k] in ['A', 'B', 'C', 'D', 'E']);
+    }
+
+    function isValidMcAnswers(mc) {
+      return mc is map
+        && mc.size() <= 10
+        && mc.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+        && isValidMcEntry(mc, '1') && isValidMcEntry(mc, '2')
+        && isValidMcEntry(mc, '3') && isValidMcEntry(mc, '4')
+        && isValidMcEntry(mc, '5') && isValidMcEntry(mc, '6')
+        && isValidMcEntry(mc, '7') && isValidMcEntry(mc, '8')
+        && isValidMcEntry(mc, '9') && isValidMcEntry(mc, '10');
+    }
+
+    function isValidEssayEntry(es, k) {
+      return !(k in es) || (es[k] is string && es[k].size() <= 5000);
+    }
+
+    function isValidEssayAnswers(es) {
+      return es is map
+        && es.size() <= 5
+        && es.keys().hasOnly(['1', '2', '3', '4', '5'])
+        && isValidEssayEntry(es, '1') && isValidEssayEntry(es, '2')
+        && isValidEssayEntry(es, '3') && isValidEssayEntry(es, '4')
+        && isValidEssayEntry(es, '5');
+    }
+
+    function isValidAiEvaluation(aiEval) {
+      return aiEval is map
+        && aiEval.keys().hasAll(['hasil_esai', 'evaluasi_keseluruhan'])
+        && aiEval.keys().hasOnly(['hasil_esai', 'evaluasi_keseluruhan'])
+        && aiEval.hasil_esai is list
+        && aiEval.hasil_esai.size() <= 5
+        && (aiEval.hasil_esai.size() == 0 || aiEval.hasil_esai[0] is map)
+        && aiEval.evaluasi_keseluruhan is string
+        && aiEval.evaluasi_keseluruhan.size() <= 4000;
+    }
+
+    function isValidExamSession(data) {
+      return data.keys().hasAll([
+          'sessionId', 'studentName', 'studentClass', 'nisn', 'status',
+          'mcAnswers', 'essayAnswers', 'mcScore', 'essayScore', 'totalScore',
+          'predicate', 'literacyScore', 'numeracyScore', 'violationCount',
+          'isLockedByViolation', 'durationSecondsUsed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'studentName', 'studentClass', 'nisn', 'status',
+          'mcAnswers', 'essayAnswers', 'mcScore', 'essayScore', 'totalScore',
+          'predicate', 'literacyScore', 'numeracyScore', 'aiEvaluation',
+          'violationCount', 'isLockedByViolation', 'durationSecondsUsed',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidSessionId(data.sessionId)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100
+        && data.studentClass is string && data.studentClass.size() >= 2 && data.studentClass.size() <= 40
+        && data.nisn is string && data.nisn.size() >= 4 && data.nisn.size() <= 20 && data.nisn.matches('^[0-9]+$')
+        && data.status in ['in_progress', 'completed', 'auto_submitted']
+        && isValidMcAnswers(data.mcAnswers)
+        && isValidEssayAnswers(data.essayAnswers)
+        && data.mcScore is number && data.mcScore >= 0 && data.mcScore <= 50
+        && data.essayScore is number && data.essayScore >= 0 && data.essayScore <= 50
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100
+        && data.predicate is string && data.predicate.size() <= 50
+        && data.literacyScore is number && data.literacyScore >= 0 && data.literacyScore <= 100
+        && data.numeracyScore is number && data.numeracyScore >= 0 && data.numeracyScore <= 100
+        && data.violationCount is int && data.violationCount >= 0 && data.violationCount <= 3
+        && data.isLockedByViolation is bool
+        && data.durationSecondsUsed is int && data.durationSecondsUsed >= 0 && data.durationSecondsUsed <= 14400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('aiEvaluation' in data) || isValidAiEvaluation(data.aiEvaluation));
+    }
+
+    function isValidNewExamSession(data, sessionId) {
+      return isValidExamSession(data)
+        && data.sessionId == sessionId
+        && data.status == 'in_progress'
+        && data.mcScore == 0
+        && data.essayScore == 0
+        && data.totalScore == 0
+        && data.violationCount == 0
+        && data.isLockedByViolation == false
+        && data.durationSecondsUsed == 0
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && !('aiEvaluation' in data);
+    }
+
+    function isValidStudentProgressUpdate() {
+      return existing().status == 'in_progress'
+        && incoming().status == 'in_progress'
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'mcAnswers', 'essayAnswers', 'violationCount',
+          'isLockedByViolation', 'durationSecondsUsed', 'updatedAt'
+        ]);
+    }
+
+    function isValidStudentSubmitUpdate() {
+      return existing().status == 'in_progress'
+        && incoming().status in ['completed', 'auto_submitted']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'mcAnswers', 'essayAnswers', 'mcScore', 'essayScore',
+          'totalScore', 'predicate', 'literacyScore', 'numeracyScore',
+          'aiEvaluation', 'violationCount', 'isLockedByViolation',
+          'durationSecondsUsed', 'updatedAt'
+        ]);
+    }
+
+    function isValidViolationLog(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'type', 'description', 'occurrenceNumber', 'createdAt'])
+        && data.keys().hasOnly(['sessionId', 'type', 'description', 'occurrenceNumber', 'createdAt'])
+        && isValidSessionId(data.sessionId)
+        && data.sessionId == sessionId
+        && data.type in ['tab_switch', 'window_blur', 'fullscreen_exit', 'restricted_shortcut']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 250
+        && data.occurrenceNumber is int && data.occurrenceNumber >= 1 && data.occurrenceNumber <= 3
+        && data.createdAt == request.time;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /exam_sessions/{sessionId} {
+      allow get: if isValidSessionId(sessionId);
+      allow list: if isAdmin();
+      allow create: if isValidSessionId(sessionId) && isValidNewExamSession(incoming(), sessionId);
+      allow update: if isValidSessionId(sessionId) && isValidExamSession(incoming()) && (
+        isAdmin() || (
+          incoming().sessionId == existing().sessionId
+          && incoming().studentName == existing().studentName
+          && incoming().studentClass == existing().studentClass
+          && incoming().nisn == existing().nisn
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isValidStudentProgressUpdate() || isValidStudentSubmitUpdate())
+        )
+      );
+      allow delete: if isValidSessionId(sessionId) && isAdmin();
+
+      match /violations/{violationId} {
+        allow get: if isValidSessionId(sessionId) && isValidId(violationId) && (
+          isAdmin() || exists(/databases/$(database)/documents/exam_sessions/$(sessionId))
+        );
+        allow list: if isValidSessionId(sessionId) && isAdmin();
+        allow create: if isValidSessionId(sessionId)
+          && isValidId(violationId)
+          && isValidViolationLog(incoming(), sessionId)
+          && exists(/databases/$(database)/documents/exam_sessions/$(sessionId))
+          && get(/databases/$(database)/documents/exam_sessions/$(sessionId)).data.status == 'in_progress';
+        allow update, delete: if isValidSessionId(sessionId) && isValidId(violationId) && isAdmin();
+      }
+    }
+  }
+}

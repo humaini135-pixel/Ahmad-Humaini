@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "ExamSession": {
+      "title": "ExamSession",
+      "description": "Sesi ujian CBT siswa SMK MPLB termasuk identitas, jawaban PG & Esai, hasil evaluasi AI, dan status pelanggaran.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "ID unik sesi ujian siswa",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Nama lengkap siswa",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "studentClass": {
+          "type": "string",
+          "description": "Kelas siswa (mis. XI MPLB 1)",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "nisn": {
+          "type": "string",
+          "description": "Nomor Induk Siswa Nasional",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Status pengerjaan ujian",
+          "enum": ["in_progress", "completed", "auto_submitted"]
+        },
+        "mcAnswers": {
+          "type": "object",
+          "description": "Peta jawaban pilihan ganda nomor 1 sampai 10"
+        },
+        "essayAnswers": {
+          "type": "object",
+          "description": "Peta jawaban esai analitis nomor 1 sampai 5"
+        },
+        "mcScore": {
+          "type": "number",
+          "description": "Skor pilihan ganda (0-50)"
+        },
+        "essayScore": {
+          "type": "number",
+          "description": "Skor total esai dari AI (0-50)"
+        },
+        "totalScore": {
+          "type": "number",
+          "description": "Skor akhir ujian (0-100)"
+        },
+        "predicate": {
+          "type": "string",
+          "description": "Predikat kelulusan siswa",
+          "maxLength": 50
+        },
+        "literacyScore": {
+          "type": "number",
+          "description": "Persentase capaian kompetensi literasi (0-100)"
+        },
+        "numeracyScore": {
+          "type": "number",
+          "description": "Persentase capaian kompetensi numerasi (0-100)"
+        },
+        "aiEvaluation": {
+          "type": "object",
+          "description": "Hasil evaluasi terstruktur dari Gemini API (hasil_esai dan evaluasi_keseluruhan)"
+        },
+        "violationCount": {
+          "type": "integer",
+          "description": "Jumlah pelanggaran pindah tab atau keluar mode layar penuh (0-3)"
+        },
+        "isLockedByViolation": {
+          "type": "boolean",
+          "description": "Penanda apakah ujian dikunci otomatis karena mencapai batas pelanggaran"
+        },
+        "durationSecondsUsed": {
+          "type": "integer",
+          "description": "Durasi pengerjaan ujian dalam detik"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu mulai ujian (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (server timestamp)"
+        }
+      },
+      "required": [
+        "sessionId",
+        "studentName",
+        "studentClass",
+        "nisn",
+        "status",
+        "mcAnswers",
+        "essayAnswers",
+        "mcScore",
+        "essayScore",
+        "totalScore",
+        "predicate",
+        "literacyScore",
+        "numeracyScore",
+        "violationCount",
+        "isLockedByViolation",
+        "durationSecondsUsed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ViolationLog": {
+      "title": "ViolationLog",
+      "description": "Catatan pelanggaran pindah tab, kehilangan fokus jendela, atau keluar mode layar penuh selama ujian.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "ID sesi ujian induk",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Jenis pelanggaran",
+          "enum": ["tab_switch", "window_blur", "fullscreen_exit", "restricted_shortcut"]
+        },
+        "description": {
+          "type": "string",
+          "description": "Keterangan singkat pelanggaran",
+          "minLength": 3,
+          "maxLength": 250
+        },
+        "occurrenceNumber": {
+          "type": "integer",
+          "description": "Urutan pelanggaran ke-n"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Stempel waktu kejadian (server timestamp)"
+        }
+      },
+      "required": [
+        "sessionId",
+        "type",
+        "description",
+        "occurrenceNumber",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar pengguna admin guru terdaftar",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/exam_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ExamSession" },
+      "description": "Menyimpan seluruh data sesi ujian CBT siswa termasuk identitas, jawaban, hasil evaluasi AI, dan status pelanggaran."
+    },
+    "/exam_sessions/{sessionId}/violations/{violationId}": {
+      "schema": { "$ref": "#/entities/ViolationLog" },
+      "description": "Subkoleksi log detail setiap kejadian pindah tab atau keluar layar penuh per sesi ujian."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar UID admin guru yang memiliki hak akses penuh terhadap Dashboard Admin."
+    }
+  }
+}
